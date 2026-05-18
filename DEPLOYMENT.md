@@ -5,10 +5,16 @@
 Use Render for the public web app and Neon for PostgreSQL.
 
 1. Create a free Neon PostgreSQL project.
-2. Copy the Neon connection string and convert it to Npgsql format:
+2. Copy the Neon connection string. The app accepts Neon's URL format directly:
 
    ```text
-   Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true
+   postgresql://<user>:<password>@<host>/<database>?sslmode=require
+   ```
+
+   The app also accepts Npgsql key-value format:
+
+   ```text
+   Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require
    ```
 
 3. Push this repository to GitHub.
@@ -17,7 +23,7 @@ Use Render for the public web app and Neon for PostgreSQL.
 6. Set this Render environment variable as a secret:
 
    ```text
-   ConnectionStrings__DefaultConnection=<your Neon Npgsql connection string>
+   ConnectionStrings__DefaultConnection=<your Neon connection string>
    ```
 
 7. Confirm these environment variables:
