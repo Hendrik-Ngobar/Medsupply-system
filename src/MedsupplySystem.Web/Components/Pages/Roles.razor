@@ -1,0 +1,336 @@
+@page "/roles"
+@attribute [Authorize]
+@inject IRoleService RoleService
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject IExcelExportService ExcelExportService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<section class="page-stack">
+    <div class="page-heading">
+        <div>
+            <span class="section-kicker">Access</span>
+            <h2>Roles</h2>
+        </div>
+        <span class="record-count">@_grid.TotalCount data</span>
+    </div>
+
+    <GlobalToolbar Mode="_mode"
+                   Permissions="_permissions"
+                   HasSelection="_selectedId is not null"
+                   OnRetrieve="LoadAsync"
+                   OnInsert="InsertAsync"
+                   OnEdit="EditAsync"
+                   OnDelete="DeleteAsync"
+                   OnPrint="PrintAsync"
+                   OnExport="ExportAsync"
+                   OnSave="SaveAsync"
+                   OnCancel="CancelAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="success">@_message</div>
+    }
+
+    @if (!_permissions.CanRetrieve)
+    {
+        <div class="empty-state">Anda tidak punya akses retrieve untuk halaman ini.</div>
+    }
+    else if (_mode == CrudPageMode.List)
+    {
+        <div class="grid-shell">
+            <table class="data-grid" data-resizable-grid="true">
+                <colgroup>
+                    <col style="width: 44px;" data-min-width="44" />
+                    <col style="width: 220px;" data-min-width="150" />
+                    <col style="width: 360px;" data-min-width="190" />
+                    <col style="width: 92px;" data-min-width="76" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("RoleName")'>Role Name @SortMark("RoleName")</button></th>
+                        <th>Description</th>
+                        <th>Active</th>
+                    </tr>
+                    <tr class="filter-row">
+                        <th></th>
+                        <th><input value="@GetFilter("RoleName")" @onchange='e => FilterChangedAsync("RoleName", e)' /></th>
+                        <th><input value="@GetFilter("Description")" @onchange='e => FilterChangedAsync("Description", e)' /></th>
+                        <th><input value="@GetFilter("IsActive")" placeholder="true/false" @onchange='e => FilterChangedAsync("IsActive", e)' /></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_grid.Items.Count == 0)
+                    {
+                        <tr><td colspan="4" class="empty-cell">Data belum tersedia.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in _grid.Items)
+                        {
+                            <tr class="@RowClass(item.Id)" @onclick="() => Select(item.Id)">
+                                <td><input type="radio" checked="@(_selectedId == item.Id)" /></td>
+                                <td>@item.RoleName</td>
+                                <td>@item.Description</td>
+                                <td><input type="checkbox" checked="@item.IsActive" disabled /></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <GridPager PageNumber="_query.PageNumber" PageSize="_query.PageSize" TotalCount="_grid.TotalCount" PageNumberChanged="PageChangedAsync" />
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="edit-form">
+            <div class="form-grid">
+                <label>
+                    Role Name
+                    <InputText @bind-Value="_form.RoleName" maxlength="120" />
+                </label>
+                <label class="wide">
+                    Description
+                    <InputTextArea @bind-Value="_form.Description" />
+                </label>
+                <label class="check-row">
+                    <InputCheckbox @bind-Value="_form.IsActive" />
+                    Is Active
+                </label>
+            </div>
+
+            <div class="permission-table-wrap">
+                <table class="data-grid permission-table">
+                    <thead>
+                        <tr>
+                            <th>Menu</th>
+                            <th>Retrieve</th>
+                            <th>Insert</th>
+                            <th>Edit</th>
+                            <th>Delete</th>
+                            <th>Print</th>
+                            <th>Export</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _permissionRows)
+                        {
+                            <tr>
+                                <td>@item.MenuName</td>
+                                <td><input type="checkbox" checked="@item.CanRetrieve" @onchange='args => SetPermission(item.MenuId, "retrieve", args)' /></td>
+                                <td><input type="checkbox" checked="@item.CanInsert" @onchange='args => SetPermission(item.MenuId, "insert", args)' /></td>
+                                <td><input type="checkbox" checked="@item.CanEdit" @onchange='args => SetPermission(item.MenuId, "edit", args)' /></td>
+                                <td><input type="checkbox" checked="@item.CanDelete" @onchange='args => SetPermission(item.MenuId, "delete", args)' /></td>
+                                <td><input type="checkbox" checked="@item.CanPrint" @onchange='args => SetPermission(item.MenuId, "print", args)' /></td>
+                                <td><input type="checkbox" checked="@item.CanExport" @onchange='args => SetPermission(item.MenuId, "export", args)' /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private CrudPageMode _mode = CrudPageMode.List;
+    private GridQuery _query = new() { PageSize = 15 };
+    private GridResult<RoleDto> _grid = new();
+    private RoleUpsertRequest _form = new();
+    private ButtonPermission _permissions = ButtonPermission.None;
+    private List<RolePermissionDto> _permissionRows = [];
+    private Guid? _selectedId;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _permissions = await MenuService.GetPermissionForRouteAsync(authState.User.GetUserId(), "/roles");
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mode == CrudPageMode.List && _permissions.CanRetrieve)
+        {
+            await JS.InvokeVoidAsync("medsupply.enableResizableGrids");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!_permissions.CanRetrieve)
+        {
+            return;
+        }
+
+        _error = null;
+        _query.Filters = _filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value))
+            .Select(filter => new GridFilter { Field = filter.Key, Value = filter.Value })
+            .ToList();
+
+        try
+        {
+            _grid = await RoleService.GetRolesAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task InsertAsync()
+    {
+        _form = new RoleUpsertRequest { IsActive = true };
+        var menus = await MenuService.GetAllMenusAsync();
+        _permissionRows = menus.Select(menu => new RolePermissionDto
+        {
+            MenuId = menu.Id,
+            MenuName = menu.MenuName,
+            Route = menu.Route
+        }).ToList();
+        _mode = CrudPageMode.Form;
+        _message = null;
+        _error = null;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_selectedId is null)
+        {
+            return;
+        }
+
+        var item = await RoleService.GetByIdAsync(_selectedId.Value);
+        if (item is null)
+        {
+            _error = "Data tidak ditemukan.";
+            return;
+        }
+
+        _form = new RoleUpsertRequest
+        {
+            Id = item.Id,
+            RoleName = item.RoleName,
+            Description = item.Description,
+            IsActive = item.IsActive
+        };
+        _permissionRows = (await RoleService.GetPermissionsAsync(item.Id)).ToList();
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            var roleId = await RoleService.SaveAsync(_form);
+            foreach (var permission in _permissionRows)
+            {
+                permission.RoleId = roleId;
+            }
+            await RoleService.SavePermissionsAsync(roleId, _permissionRows);
+            _message = "Role dan permission berhasil disimpan.";
+            _mode = CrudPageMode.List;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selectedId is null || !await JS.InvokeAsync<bool>("confirm", "Delete selected role?"))
+        {
+            return;
+        }
+
+        await RoleService.DeleteAsync(_selectedId.Value);
+        _selectedId = null;
+        _message = "Role berhasil dihapus.";
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        var exportQuery = new GridQuery { PageNumber = 1, PageSize = 10000, Filters = _query.Filters, Sorts = _query.Sorts };
+        var rows = await RoleService.GetRolesAsync(exportQuery);
+        var bytes = ExcelExportService.Export(rows.Items, "Roles", new Dictionary<string, Func<RoleDto, object?>>
+        {
+            ["Role Name"] = row => row.RoleName,
+            ["Description"] = row => row.Description,
+            ["Active"] = row => row.IsActive
+        });
+
+        await JS.InvokeVoidAsync("medsupply.downloadFile", "roles.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("medsupply.printPage");
+    private async Task CancelAsync() { _mode = CrudPageMode.List; await LoadAsync(); }
+    private void Select(Guid id) => _selectedId = id;
+    private string RowClass(Guid id) => _selectedId == id ? "selected" : string.Empty;
+    private string GetFilter(string field) => _filters.TryGetValue(field, out var value) ? value : string.Empty;
+
+    private void SetPermission(Guid menuId, string permissionName, ChangeEventArgs args)
+    {
+        var row = _permissionRows.First(item => item.MenuId == menuId);
+        var value = args.Value is true;
+        switch (permissionName)
+        {
+            case "retrieve":
+                row.CanRetrieve = value;
+                break;
+            case "insert":
+                row.CanInsert = value;
+                break;
+            case "edit":
+                row.CanEdit = value;
+                break;
+            case "delete":
+                row.CanDelete = value;
+                break;
+            case "print":
+                row.CanPrint = value;
+                break;
+            case "export":
+                row.CanExport = value;
+                break;
+        }
+    }
+
+    private async Task FilterChangedAsync(string field, ChangeEventArgs args)
+    {
+        _filters[field] = args.Value?.ToString() ?? string.Empty;
+        _query.PageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task SortByAsync(string field)
+    {
+        var current = _query.Sorts.FirstOrDefault(sort => sort.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        _query.Sorts = [new SortDefinition { Field = field, Descending = current is not null && !current.Descending }];
+        await LoadAsync();
+    }
+
+    private async Task PageChangedAsync(int pageNumber)
+    {
+        _query.PageNumber = pageNumber;
+        await LoadAsync();
+    }
+
+    private string SortMark(string field)
+    {
+        var sort = _query.Sorts.FirstOrDefault(item => item.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        return sort is null ? string.Empty : sort.Descending ? "DESC" : "ASC";
+    }
+}

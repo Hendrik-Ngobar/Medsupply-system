@@ -1,0 +1,18 @@
+<div class="grid-pager">
+    <span>@TotalCount data</span>
+    <button type="button" disabled="@(PageNumber <= 1)" @onclick="Previous">Previous</button>
+    <span>Page @PageNumber / @TotalPages</span>
+    <button type="button" disabled="@(PageNumber >= TotalPages)" @onclick="Next">Next</button>
+</div>
+
+@code {
+    [Parameter] public int PageNumber { get; set; }
+    [Parameter] public int PageSize { get; set; } = 20;
+    [Parameter] public int TotalCount { get; set; }
+    [Parameter] public EventCallback<int> PageNumberChanged { get; set; }
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)Math.Max(PageSize, 1)));
+
+    private Task Previous() => PageNumberChanged.InvokeAsync(Math.Max(1, PageNumber - 1));
+    private Task Next() => PageNumberChanged.InvokeAsync(Math.Min(TotalPages, PageNumber + 1));
+}

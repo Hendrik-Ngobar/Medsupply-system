@@ -1,0 +1,84 @@
+@inherits LayoutComponentBase
+@using MedsupplySystem.Web.Services
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">MS</div>
+            <div>
+                <strong>Medsupply</strong>
+                <span>System</span>
+            </div>
+        </div>
+        <DynamicNavMenu />
+    </aside>
+
+    <main class="workspace">
+        <header class="topbar">
+            <div>
+                <span class="topbar-kicker">Medical supply operations</span>
+                <h1>@Title</h1>
+            </div>
+
+            @if (_profile is not null)
+            {
+                <details class="profile-menu">
+                    <summary>
+                        @if (!string.IsNullOrWhiteSpace(_profile.PhotoPath))
+                        {
+                            <img src="@_profile.PhotoPath" alt="@_profile.FullName" />
+                        }
+                        else
+                        {
+                            <span class="avatar-fallback">@Initials(_profile.FullName)</span>
+                        }
+                        <span>@_profile.FullName</span>
+                    </summary>
+                    <div class="profile-popover">
+                        <strong>@_profile.FullName</strong>
+                        <span>@_profile.UserName</span>
+                        <span>@_profile.Email</span>
+                        <a href="/auth/logout">Logout</a>
+                    </div>
+                </details>
+            }
+        </header>
+
+        <section class="content-surface">
+            @Body
+        </section>
+    </main>
+</div>
+
+<FluentToastProvider />
+<FluentDialogProvider />
+<FluentTooltipProvider />
+<FluentMessageBarProvider />
+<FluentMenuProvider />
+
+@code {
+    private AuthenticatedUserDto? _profile;
+    private string Title => "Medsupply";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            Navigation.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var userId = authState.User.GetUserId();
+        _profile = await AuthService.GetProfileAsync(userId);
+    }
+
+    private static string Initials(string value)
+    {
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(parts.Take(2).Select(part => part[0])).ToUpperInvariant();
+    }
+}

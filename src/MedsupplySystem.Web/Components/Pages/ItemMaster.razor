@@ -1,0 +1,482 @@
+@page "/item-master"
+@attribute [Authorize]
+@inject IItemMasterService ItemMasterService
+@inject IItemCategoryService ItemCategoryService
+@inject IItemTypeService ItemTypeService
+@inject IUnitMeasureService UnitMeasureService
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject IExcelExportService ExcelExportService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<section class="page-stack">
+    <div class="page-heading">
+        <div>
+            <span class="section-kicker">Master</span>
+            <h2>Item Master</h2>
+        </div>
+        <span class="record-count">@_grid.TotalCount data</span>
+    </div>
+
+    <GlobalToolbar Mode="_mode"
+                   Permissions="_permissions"
+                   HasSelection="_selectedId is not null"
+                   OnRetrieve="LoadAsync"
+                   OnInsert="Insert"
+                   OnEdit="EditAsync"
+                   OnDelete="DeleteAsync"
+                   OnPrint="PrintAsync"
+                   OnExport="ExportAsync"
+                   OnSave="SaveAsync"
+                   OnCancel="CancelAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="success">@_message</div>
+    }
+
+    @if (!_permissions.CanRetrieve)
+    {
+        <div class="empty-state">Anda tidak punya akses retrieve untuk halaman ini.</div>
+    }
+    else if (_mode == CrudPageMode.List)
+    {
+        <div class="grid-shell">
+            <table class="data-grid" data-resizable-grid="true">
+                <colgroup>
+                    <col style="width: 44px;" data-min-width="44" />
+                    <col style="width: 160px;" data-min-width="110" />
+                    <col style="width: 340px;" data-min-width="190" />
+                    <col style="width: 220px;" data-min-width="150" />
+                    <col style="width: 220px;" data-min-width="150" />
+                    <col style="width: 140px;" data-min-width="110" />
+                    <col style="width: 190px;" data-min-width="140" />
+                    <col style="width: 130px;" data-min-width="100" />
+                    <col style="width: 130px;" data-min-width="100" />
+                    <col style="width: 130px;" data-min-width="100" />
+                    <col style="width: 130px;" data-min-width="100" />
+                    <col style="width: 92px;" data-min-width="76" />
+                    <col style="width: 180px;" data-min-width="130" />
+                    <col style="width: 166px;" data-min-width="132" />
+                    <col style="width: 180px;" data-min-width="130" />
+                    <col style="width: 166px;" data-min-width="132" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("Code")'>Code @SortMark("Code")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("Description")'>Description @SortMark("Description")</button></th>
+                        <th>Category</th>
+                        <th>Type</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("InventoryStatus")'>Inventory Status @SortMark("InventoryStatus")</button></th>
+                        <th>Unit Measure</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("MaximumStock")'>Maximum Stock @SortMark("MaximumStock")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("ReorderPoint")'>Reorder Point @SortMark("ReorderPoint")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("MinimumStock")'>Minimum Stock @SortMark("MinimumStock")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("SafetyStock")'>Safety Stock @SortMark("SafetyStock")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("IsActive")'>Active @SortMark("IsActive")</button></th>
+                        <th>Created By</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("CreatedDate")'>Created Date @SortMark("CreatedDate")</button></th>
+                        <th>Updated By</th>
+                        <th>Updated Date</th>
+                    </tr>
+                    <tr class="filter-row">
+                        <th></th>
+                        <th><input value="@GetFilter("Code")" @onchange='e => FilterChangedAsync("Code", e)' /></th>
+                        <th><input value="@GetFilter("Description")" @onchange='e => FilterChangedAsync("Description", e)' /></th>
+                        <th><input value="@GetFilter("CategoryDescription")" @onchange='e => FilterChangedAsync("CategoryDescription", e)' /></th>
+                        <th><input value="@GetFilter("TypeDescription")" @onchange='e => FilterChangedAsync("TypeDescription", e)' /></th>
+                        <th><input value="@GetFilter("InventoryStatus")" placeholder="I/E" @onchange='e => FilterChangedAsync("InventoryStatus", e)' /></th>
+                        <th><input value="@GetFilter("UnitMeasureDescription")" @onchange='e => FilterChangedAsync("UnitMeasureDescription", e)' /></th>
+                        <th><input value="@GetFilter("MaximumStock")" @onchange='e => FilterChangedAsync("MaximumStock", e)' /></th>
+                        <th><input value="@GetFilter("ReorderPoint")" @onchange='e => FilterChangedAsync("ReorderPoint", e)' /></th>
+                        <th><input value="@GetFilter("MinimumStock")" @onchange='e => FilterChangedAsync("MinimumStock", e)' /></th>
+                        <th><input value="@GetFilter("SafetyStock")" @onchange='e => FilterChangedAsync("SafetyStock", e)' /></th>
+                        <th><input value="@GetFilter("IsActive")" placeholder="true/false" @onchange='e => FilterChangedAsync("IsActive", e)' /></th>
+                        <th><input value="@GetFilter("CreatedByName")" @onchange='e => FilterChangedAsync("CreatedByName", e)' /></th>
+                        <th></th>
+                        <th><input value="@GetFilter("UpdatedByName")" @onchange='e => FilterChangedAsync("UpdatedByName", e)' /></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_loading)
+                    {
+                        <tr><td colspan="16" class="empty-cell">Loading...</td></tr>
+                    }
+                    else if (_grid.Items.Count == 0)
+                    {
+                        <tr><td colspan="16" class="empty-cell">Data belum tersedia.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in _grid.Items)
+                        {
+                            <tr class="@RowClass(item.Id)" @onclick="() => Select(item.Id)">
+                                <td><input type="radio" checked="@(_selectedId == item.Id)" /></td>
+                                <td>@item.Code</td>
+                                <td>@item.Description</td>
+                                <td>@(item.CategoryDescription ?? "-")</td>
+                                <td>@(item.TypeDescription ?? "-")</td>
+                                <td>@item.InventoryStatusName</td>
+                                <td>@(item.UnitMeasureDescription ?? "-")</td>
+                                <td>@item.MaximumStock</td>
+                                <td>@item.ReorderPoint</td>
+                                <td>@item.MinimumStock</td>
+                                <td>@item.SafetyStock</td>
+                                <td><input type="checkbox" checked="@item.IsActive" disabled /></td>
+                                <td>@item.CreatedByName</td>
+                                <td>@item.CreatedDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                <td>@item.UpdatedByName</td>
+                                <td>@(item.UpdatedDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <GridPager PageNumber="_query.PageNumber"
+                   PageSize="_query.PageSize"
+                   TotalCount="_grid.TotalCount"
+                   PageNumberChanged="PageChangedAsync" />
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="edit-form item-master-form">
+            <div class="form-grid">
+                <label>
+                    Code
+                    <InputText @bind-Value="_form.Code" maxlength="40" />
+                </label>
+                <label class="check-row item-active-inline">
+                    <InputCheckbox @bind-Value="_form.IsActive" />
+                    Is Active
+                </label>
+                <label class="wide item-description-main">
+                    Description
+                    <InputTextArea @bind-Value="_form.Description" />
+                </label>
+                <label>
+                    Category
+                    <input class="lookup-edit" list="item-category-options" value="@_categoryLookupText" @oninput="CategoryLookupChanged" @onchange="CategoryLookupChanged" placeholder="-" />
+                    <datalist id="item-category-options">
+                        @foreach (var item in _categories)
+                        {
+                            <option value="@item.Description"></option>
+                        }
+                    </datalist>
+                </label>
+                <label>
+                    Type
+                    <input class="lookup-edit" list="item-type-options" value="@_typeLookupText" @oninput="TypeLookupChanged" @onchange="TypeLookupChanged" placeholder="-" />
+                    <datalist id="item-type-options">
+                        @foreach (var item in _types)
+                        {
+                            <option value="@item.Description"></option>
+                        }
+                    </datalist>
+                </label>
+                <label>
+                    Inventory Status
+                    <InputSelect @bind-Value="_form.InventoryStatus">
+                        <option value="I">Inventory</option>
+                        <option value="E">Expense</option>
+                    </InputSelect>
+                </label>
+                <div></div>
+                <label>
+                    Unit Measure
+                    <input class="lookup-edit" list="unit-measure-options" value="@_unitMeasureLookupText" @oninput="UnitMeasureLookupChanged" @onchange="UnitMeasureLookupChanged" placeholder="-" />
+                    <datalist id="unit-measure-options">
+                        @foreach (var item in _unitMeasures)
+                        {
+                            <option value="@item.Description"></option>
+                        }
+                    </datalist>
+                </label>
+                <div></div>
+                <label>
+                    Maximum Stock
+                    <InputNumber @bind-Value="_form.MaximumStock" min="0" step="0.01" />
+                </label>
+                <label>
+                    Reorder Point
+                    <InputNumber @bind-Value="_form.ReorderPoint" min="0" step="0.01" />
+                </label>
+                <label>
+                    Minimum Stock
+                    <InputNumber @bind-Value="_form.MinimumStock" min="0" step="0.01" />
+                </label>
+                <label>
+                    Safety Stock
+                    <InputNumber @bind-Value="_form.SafetyStock" min="0" step="0.01" />
+                </label>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private CrudPageMode _mode = CrudPageMode.List;
+    private GridQuery _query = new() { PageSize = 15 };
+    private GridResult<ItemMasterDto> _grid = new();
+    private ItemMasterUpsertRequest _form = NewForm();
+    private ButtonPermission _permissions = ButtonPermission.None;
+    private IReadOnlyList<LookupDto> _categories = [];
+    private IReadOnlyList<LookupDto> _types = [];
+    private IReadOnlyList<LookupDto> _unitMeasures = [];
+    private Guid? _selectedId;
+    private Guid _userId;
+    private bool _loading;
+    private string? _message;
+    private string? _error;
+    private string _categoryLookupText = string.Empty;
+    private string _typeLookupText = string.Empty;
+    private string _unitMeasureLookupText = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _userId = authState.User.GetUserId();
+        _permissions = await MenuService.GetPermissionForRouteAsync(_userId, "/item-master");
+        await LoadLookupsAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mode == CrudPageMode.List && _permissions.CanRetrieve)
+        {
+            await JS.InvokeVoidAsync("medsupply.enableResizableGrids");
+        }
+    }
+
+    private async Task LoadLookupsAsync()
+    {
+        _categories = await ItemCategoryService.GetLookupAsync();
+        _types = await ItemTypeService.GetLookupAsync();
+        _unitMeasures = await UnitMeasureService.GetLookupAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!_permissions.CanRetrieve)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _query.Filters = _filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value))
+            .Select(filter => new GridFilter { Field = filter.Key, Value = filter.Value })
+            .ToList();
+
+        try
+        {
+            _grid = await ItemMasterService.GetItemsAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Insert()
+    {
+        _message = null;
+        _error = null;
+        _form = NewForm();
+        ResetLookupText();
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_selectedId is null)
+        {
+            return;
+        }
+
+        var item = await ItemMasterService.GetByIdAsync(_selectedId.Value);
+        if (item is null)
+        {
+            _error = "Data tidak ditemukan.";
+            return;
+        }
+
+        _form = new ItemMasterUpsertRequest
+        {
+            Id = item.Id,
+            Code = item.Code,
+            Description = item.Description,
+            CategoryId = item.CategoryId,
+            TypeId = item.TypeId,
+            InventoryStatus = item.InventoryStatus,
+            UnitMeasureId = item.UnitMeasureId,
+            MaximumStock = item.MaximumStock,
+            ReorderPoint = item.ReorderPoint,
+            MinimumStock = item.MinimumStock,
+            SafetyStock = item.SafetyStock,
+            IsActive = item.IsActive
+        };
+        _categoryLookupText = item.CategoryDescription ?? string.Empty;
+        _typeLookupText = item.TypeDescription ?? string.Empty;
+        _unitMeasureLookupText = item.UnitMeasureDescription ?? string.Empty;
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _form.CategoryId = ResolveLookupId(_categories, _categoryLookupText);
+        _form.TypeId = ResolveLookupId(_types, _typeLookupText);
+        _form.UnitMeasureId = ResolveLookupId(_unitMeasures, _unitMeasureLookupText);
+
+        try
+        {
+            await ItemMasterService.SaveAsync(_form, _userId);
+            _message = "Item Master berhasil disimpan.";
+            _mode = CrudPageMode.List;
+            await LoadLookupsAsync();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selectedId is null || !await JS.InvokeAsync<bool>("confirm", "Delete selected Item Master?"))
+        {
+            return;
+        }
+
+        await ItemMasterService.DeleteAsync(_selectedId.Value);
+        _selectedId = null;
+        _message = "Item Master berhasil dihapus.";
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        var exportQuery = new GridQuery
+        {
+            PageNumber = 1,
+            PageSize = 10000,
+            Search = _query.Search,
+            Filters = _query.Filters,
+            Sorts = _query.Sorts
+        };
+        var rows = await ItemMasterService.GetItemsAsync(exportQuery);
+        var bytes = ExcelExportService.Export(rows.Items, "Item Master", new Dictionary<string, Func<ItemMasterDto, object?>>
+        {
+            ["Code"] = row => row.Code,
+            ["Description"] = row => row.Description,
+            ["Category"] = row => row.CategoryDescription ?? "-",
+            ["Type"] = row => row.TypeDescription ?? "-",
+            ["Inventory Status"] = row => row.InventoryStatusName,
+            ["Unit Measure"] = row => row.UnitMeasureDescription ?? "-",
+            ["Maximum Stock"] = row => row.MaximumStock,
+            ["Reorder Point"] = row => row.ReorderPoint,
+            ["Minimum Stock"] = row => row.MinimumStock,
+            ["Safety Stock"] = row => row.SafetyStock,
+            ["Is Active"] = row => row.IsActive,
+            ["Created By"] = row => row.CreatedByName,
+            ["Created Date"] = row => row.CreatedDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+            ["Updated By"] = row => row.UpdatedByName,
+            ["Updated Date"] = row => row.UpdatedDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+        });
+
+        await JS.InvokeVoidAsync("medsupply.downloadFile", "item-master.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("medsupply.printPage");
+
+    private async Task CancelAsync()
+    {
+        _mode = CrudPageMode.List;
+        _error = null;
+        await LoadAsync();
+    }
+
+    private async Task FilterChangedAsync(string field, ChangeEventArgs args)
+    {
+        _filters[field] = args.Value?.ToString() ?? string.Empty;
+        _query.PageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task SortByAsync(string field)
+    {
+        var current = _query.Sorts.FirstOrDefault(sort => sort.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        _query.Sorts = [new SortDefinition { Field = field, Descending = current is not null && !current.Descending }];
+        await LoadAsync();
+    }
+
+    private async Task PageChangedAsync(int pageNumber)
+    {
+        _query.PageNumber = pageNumber;
+        await LoadAsync();
+    }
+
+    private void CategoryLookupChanged(ChangeEventArgs args) => _categoryLookupText = NormalizeLookupText(args.Value);
+    private void TypeLookupChanged(ChangeEventArgs args) => _typeLookupText = NormalizeLookupText(args.Value);
+    private void UnitMeasureLookupChanged(ChangeEventArgs args) => _unitMeasureLookupText = NormalizeLookupText(args.Value);
+    private void Select(Guid id) => _selectedId = id;
+    private string GetFilter(string field) => _filters.TryGetValue(field, out var value) ? value : string.Empty;
+    private string RowClass(Guid id) => _selectedId == id ? "selected" : string.Empty;
+
+    private static ItemMasterUpsertRequest NewForm() => new()
+    {
+        IsActive = true,
+        InventoryStatus = "I",
+        MaximumStock = 0,
+        ReorderPoint = 0,
+        MinimumStock = 0,
+        SafetyStock = 0
+    };
+
+    private void ResetLookupText()
+    {
+        _categoryLookupText = string.Empty;
+        _typeLookupText = string.Empty;
+        _unitMeasureLookupText = string.Empty;
+    }
+
+    private static string NormalizeLookupText(object? value)
+    {
+        var text = value?.ToString();
+        return string.IsNullOrWhiteSpace(text) ? string.Empty : text.Trim();
+    }
+
+    private static Guid? ResolveLookupId(IReadOnlyList<LookupDto> source, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text == "-")
+        {
+            return null;
+        }
+
+        return source
+            .FirstOrDefault(item => item.Description.Equals(text, StringComparison.OrdinalIgnoreCase))
+            ?.Id;
+    }
+
+    private string SortMark(string field)
+    {
+        var sort = _query.Sorts.FirstOrDefault(item => item.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        return sort is null ? string.Empty : sort.Descending ? "DESC" : "ASC";
+    }
+}

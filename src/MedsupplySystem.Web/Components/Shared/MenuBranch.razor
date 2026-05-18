@@ -1,0 +1,77 @@
+@if (Items.Count > 0)
+{
+    <ul class="menu-tree" data-level="@Level" role="tree">
+        @foreach (var item in Items)
+        {
+            var hasChildren = item.Children.Count > 0;
+            var isExpanded = IsExpanded(item);
+            var childId = $"menu-children-{item.Id:N}";
+
+            <li class="tree-node">
+                @if (hasChildren)
+                {
+                    <button type="button"
+                            class="tree-toggle"
+                            aria-expanded="@isExpanded.ToString().ToLowerInvariant()"
+                            aria-controls="@childId"
+                            aria-label="@($"{(isExpanded ? "Collapse" : "Expand")} {item.MenuName}")"
+                            @onclick="() => Toggle(item.Id)">
+                        <span class="tree-chevron" aria-hidden="true">@(isExpanded ? "v" : ">")</span>
+                <span class="tree-label">@item.MenuName</span>
+                    </button>
+
+                    @if (isExpanded)
+                    {
+                        <div id="@childId">
+                            <MenuBranch Items="item.Children" Level="@(Level + 1)" />
+                        </div>
+                    }
+                }
+                else
+                {
+                    <NavLink href="@item.Route" Match="NavLinkMatch.All" class="menu-link" role="treeitem">
+                        <span class="tree-spacer" aria-hidden="true"></span>
+                        <span class="tree-leaf-marker" aria-hidden="true"></span>
+                        <span class="tree-label">@item.MenuName</span>
+                    </NavLink>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private readonly HashSet<Guid> _expanded = [];
+    private bool _initialized;
+
+    [Parameter, EditorRequired] public IReadOnlyList<MenuDto> Items { get; set; } = [];
+    [Parameter] public int Level { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        if (Level == 0)
+        {
+            foreach (var item in Items.Where(item => item.Children.Count > 0))
+            {
+                _expanded.Add(item.Id);
+            }
+        }
+
+        _initialized = true;
+    }
+
+    private bool IsExpanded(MenuDto item) => _expanded.Contains(item.Id);
+
+    private void Toggle(Guid id)
+    {
+        if (!_expanded.Add(id))
+        {
+            _expanded.Remove(id);
+        }
+    }
+}

@@ -1,0 +1,325 @@
+@page "/departments"
+@attribute [Authorize]
+@inject IDepartmentService DepartmentService
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject IExcelExportService ExcelExportService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<section class="page-stack">
+    <div class="page-heading">
+        <div>
+            <span class="section-kicker">Master</span>
+            <h2>Department</h2>
+        </div>
+        <span class="record-count">@_grid.TotalCount data</span>
+    </div>
+
+    <GlobalToolbar Mode="_mode"
+                   Permissions="_permissions"
+                   HasSelection="_selectedId is not null"
+                   OnRetrieve="LoadAsync"
+                   OnInsert="Insert"
+                   OnEdit="EditAsync"
+                   OnDelete="DeleteAsync"
+                   OnPrint="PrintAsync"
+                   OnExport="ExportAsync"
+                   OnSave="SaveAsync"
+                   OnCancel="CancelAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="success">@_message</div>
+    }
+
+    @if (!_permissions.CanRetrieve)
+    {
+        <div class="empty-state">Anda tidak punya akses retrieve untuk halaman ini.</div>
+    }
+    else if (_mode == CrudPageMode.List)
+    {
+        <div class="grid-shell">
+            <table class="data-grid" data-resizable-grid="true">
+                <colgroup>
+                    <col style="width: 44px;" data-min-width="44" />
+                    <col style="width: 160px;" data-min-width="110" />
+                    <col style="width: 260px;" data-min-width="160" />
+                    <col style="width: 340px;" data-min-width="190" />
+                    <col style="width: 92px;" data-min-width="76" />
+                    <col style="width: 180px;" data-min-width="130" />
+                    <col style="width: 166px;" data-min-width="132" />
+                    <col style="width: 180px;" data-min-width="130" />
+                    <col style="width: 166px;" data-min-width="132" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("Code")'>Code @SortMark("Code")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("Name")'>Name @SortMark("Name")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("Description")'>Description @SortMark("Description")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("IsActive")'>Active @SortMark("IsActive")</button></th>
+                        <th>Created By</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("CreatedDate")'>Created Date @SortMark("CreatedDate")</button></th>
+                        <th>Updated By</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("UpdatedDate")'>Updated Date @SortMark("UpdatedDate")</button></th>
+                    </tr>
+                    <tr class="filter-row">
+                        <th></th>
+                        <th><input value="@GetFilter("Code")" @onchange='e => FilterChangedAsync("Code", e)' /></th>
+                        <th><input value="@GetFilter("Name")" @onchange='e => FilterChangedAsync("Name", e)' /></th>
+                        <th><input value="@GetFilter("Description")" @onchange='e => FilterChangedAsync("Description", e)' /></th>
+                        <th><input value="@GetFilter("IsActive")" placeholder="true/false" @onchange='e => FilterChangedAsync("IsActive", e)' /></th>
+                        <th><input value="@GetFilter("CreatedByName")" @onchange='e => FilterChangedAsync("CreatedByName", e)' /></th>
+                        <th></th>
+                        <th><input value="@GetFilter("UpdatedByName")" @onchange='e => FilterChangedAsync("UpdatedByName", e)' /></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_loading)
+                    {
+                        <tr><td colspan="9" class="empty-cell">Loading...</td></tr>
+                    }
+                    else if (_grid.Items.Count == 0)
+                    {
+                        <tr><td colspan="9" class="empty-cell">Data belum tersedia.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in _grid.Items)
+                        {
+                            <tr class="@RowClass(item.Id)" @onclick="() => Select(item.Id)">
+                                <td><input type="radio" checked="@(_selectedId == item.Id)" /></td>
+                                <td>@item.Code</td>
+                                <td>@item.Name</td>
+                                <td>@item.Description</td>
+                                <td><input type="checkbox" checked="@item.IsActive" disabled /></td>
+                                <td>@item.CreatedByName</td>
+                                <td>@item.CreatedDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                <td>@item.UpdatedByName</td>
+                                <td>@(item.UpdatedDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <GridPager PageNumber="_query.PageNumber"
+                   PageSize="_query.PageSize"
+                   TotalCount="_grid.TotalCount"
+                   PageNumberChanged="PageChangedAsync" />
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="edit-form">
+            <div class="form-grid">
+                <label class="half-width">
+                    Code
+                    <InputText @bind-Value="_form.Code" maxlength="40" />
+                </label>
+                <label class="wide">
+                    Name
+                    <InputText @bind-Value="_form.Name" maxlength="160" />
+                </label>
+                <label class="wide">
+                    Description
+                    <InputTextArea @bind-Value="_form.Description" />
+                </label>
+                <label class="check-row">
+                    <InputCheckbox @bind-Value="_form.IsActive" />
+                    Is Active
+                </label>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private CrudPageMode _mode = CrudPageMode.List;
+    private GridQuery _query = new() { PageSize = 15 };
+    private GridResult<DepartmentDto> _grid = new();
+    private DepartmentUpsertRequest _form = new();
+    private ButtonPermission _permissions = ButtonPermission.None;
+    private Guid? _selectedId;
+    private Guid _userId;
+    private bool _loading;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _userId = authState.User.GetUserId();
+        _permissions = await MenuService.GetPermissionForRouteAsync(_userId, "/departments");
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mode == CrudPageMode.List && _permissions.CanRetrieve)
+        {
+            await JS.InvokeVoidAsync("medsupply.enableResizableGrids");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!_permissions.CanRetrieve)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _query.Filters = _filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value))
+            .Select(filter => new GridFilter { Field = filter.Key, Value = filter.Value })
+            .ToList();
+
+        try
+        {
+            _grid = await DepartmentService.GetItemsAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Insert()
+    {
+        _message = null;
+        _error = null;
+        _form = new DepartmentUpsertRequest { IsActive = true };
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_selectedId is null)
+        {
+            return;
+        }
+
+        var item = await DepartmentService.GetByIdAsync(_selectedId.Value);
+        if (item is null)
+        {
+            _error = "Data tidak ditemukan.";
+            return;
+        }
+
+        _form = new DepartmentUpsertRequest
+        {
+            Id = item.Id,
+            Code = item.Code,
+            Name = item.Name,
+            Description = item.Description,
+            IsActive = item.IsActive
+        };
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            await DepartmentService.SaveAsync(_form, _userId);
+            _message = "Department berhasil disimpan.";
+            _mode = CrudPageMode.List;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selectedId is null || !await JS.InvokeAsync<bool>("confirm", "Delete selected Department?"))
+        {
+            return;
+        }
+
+        await DepartmentService.DeleteAsync(_selectedId.Value);
+        _selectedId = null;
+        _message = "Department berhasil dihapus.";
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        var exportQuery = new GridQuery
+        {
+            PageNumber = 1,
+            PageSize = 10000,
+            Search = _query.Search,
+            Filters = _query.Filters,
+            Sorts = _query.Sorts
+        };
+        var rows = await DepartmentService.GetItemsAsync(exportQuery);
+        var bytes = ExcelExportService.Export(rows.Items, "Department", new Dictionary<string, Func<DepartmentDto, object?>>
+        {
+            ["Code"] = row => row.Code,
+            ["Name"] = row => row.Name,
+            ["Description"] = row => row.Description,
+            ["Is Active"] = row => row.IsActive,
+            ["Created By"] = row => row.CreatedByName,
+            ["Created Date"] = row => row.CreatedDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+            ["Updated By"] = row => row.UpdatedByName,
+            ["Updated Date"] = row => row.UpdatedDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+        });
+
+        await JS.InvokeVoidAsync("medsupply.downloadFile", "departments.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("medsupply.printPage");
+
+    private async Task CancelAsync()
+    {
+        _mode = CrudPageMode.List;
+        _error = null;
+        await LoadAsync();
+    }
+
+    private async Task FilterChangedAsync(string field, ChangeEventArgs args)
+    {
+        _filters[field] = args.Value?.ToString() ?? string.Empty;
+        _query.PageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task SortByAsync(string field)
+    {
+        var current = _query.Sorts.FirstOrDefault(sort => sort.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        _query.Sorts = [new SortDefinition { Field = field, Descending = current is not null && !current.Descending }];
+        await LoadAsync();
+    }
+
+    private async Task PageChangedAsync(int pageNumber)
+    {
+        _query.PageNumber = pageNumber;
+        await LoadAsync();
+    }
+
+    private void Select(Guid id) => _selectedId = id;
+    private string GetFilter(string field) => _filters.TryGetValue(field, out var value) ? value : string.Empty;
+    private string RowClass(Guid id) => _selectedId == id ? "selected" : string.Empty;
+
+    private string SortMark(string field)
+    {
+        var sort = _query.Sorts.FirstOrDefault(item => item.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        return sort is null ? string.Empty : sort.Descending ? "DESC" : "ASC";
+    }
+}

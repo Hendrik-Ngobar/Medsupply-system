@@ -1,0 +1,30 @@
+<div class="global-toolbar">
+    @if (Mode == CrudPageMode.List)
+    {
+        <FluentButton Class="toolbar-button toolbar-button-default" IconStart="@(new Icons.Regular.Size20.ArrowSync())" Title="Retrieve data" Disabled="@(!Permissions.CanRetrieve)" @onclick="() => OnRetrieve.InvokeAsync()">Retrieve</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-primary" Appearance="@Appearance.Accent" IconStart="@(new Icons.Regular.Size20.AddCircle())" Title="Insert data" Disabled="@(!Permissions.CanInsert)" @onclick="() => OnInsert.InvokeAsync()">Insert</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-default" IconStart="@(new Icons.Regular.Size20.Compose())" Title="Edit selected data" Disabled="@(!Permissions.CanEdit || !HasSelection)" @onclick="() => OnEdit.InvokeAsync()">Edit</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-danger" IconStart="@(new Icons.Regular.Size20.BinFull())" Title="Delete selected data" Disabled="@(!Permissions.CanDelete || !HasSelection)" @onclick="() => OnDelete.InvokeAsync()">Delete</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-default" IconStart="@(new Icons.Regular.Size20.DocumentPrint())" Title="Print list" Disabled="@(!Permissions.CanPrint)" @onclick="() => OnPrint.InvokeAsync()">Print</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-success" IconStart="@(new Icons.Regular.Size20.DocumentTable())" Title="Export list to Excel" Disabled="@(!Permissions.CanExport)" @onclick="() => OnExport.InvokeAsync()">Export Excel</FluentButton>
+    }
+    else
+    {
+        <FluentButton Class="toolbar-button toolbar-button-primary" Appearance="@Appearance.Accent" IconStart="@(new Icons.Regular.Size20.DocumentSave())" Title="Save data" @onclick="() => OnSave.InvokeAsync()">Save</FluentButton>
+        <FluentButton Class="toolbar-button toolbar-button-default" IconStart="@(new Icons.Regular.Size20.DismissCircle())" Title="Cancel changes" @onclick="() => OnCancel.InvokeAsync()">Cancel</FluentButton>
+    }
+</div>
+
+@code {
+    [Parameter] public CrudPageMode Mode { get; set; }
+    [Parameter] public ButtonPermission Permissions { get; set; } = ButtonPermission.None;
+    [Parameter] public bool HasSelection { get; set; }
+    [Parameter] public EventCallback OnRetrieve { get; set; }
+    [Parameter] public EventCallback OnInsert { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    [Parameter] public EventCallback OnPrint { get; set; }
+    [Parameter] public EventCallback OnExport { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

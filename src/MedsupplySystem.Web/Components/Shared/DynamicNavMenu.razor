@@ -1,0 +1,25 @@
+@using MedsupplySystem.Web.Services
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+@if (_menus is null)
+{
+    <div class="nav-loading">Loading menu...</div>
+}
+else
+{
+    <MenuBranch Items="_menus" />
+}
+
+@code {
+    private IReadOnlyList<MenuDto>? _menus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.GetUserId();
+        _menus = userId == Guid.Empty
+            ? []
+            : await MenuService.GetAuthorizedMenuTreeAsync(userId);
+    }
+}

@@ -1,0 +1,28 @@
+@page "/"
+@attribute [Authorize]
+
+<section class="dashboard">
+    <div>
+        <span class="section-kicker">Dashboard</span>
+        <h2>Welcome to Medsupply System</h2>
+        <p>Gunakan sidebar untuk membuka master data, user, menu, dan role access.</p>
+    </div>
+    <div class="dashboard-grid">
+        <a class="metric-card" href="/unit-measures">
+            <span>Master</span>
+            <strong>Unit Measure</strong>
+        </a>
+        <a class="metric-card" href="/users">
+            <span>Security</span>
+            <strong>Users</strong>
+        </a>
+        <a class="metric-card" href="/roles">
+            <span>Access</span>
+            <strong>Roles</strong>
+        </a>
+        <a class="metric-card" href="/menus">
+            <span>Navigation</span>
+            <strong>Menus</strong>
+        </a>
+    </div>
+</section>

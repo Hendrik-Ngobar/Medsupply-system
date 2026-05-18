@@ -1,0 +1,59 @@
+@page "/login"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+
+<main class="login-page">
+    <section class="login-visual">
+        <div class="login-brand">
+            <span>MS</span>
+            <strong>Medsupply System</strong>
+        </div>
+        <div class="login-copy">
+            <span>Secure operations portal</span>
+            <h1>Kelola master data, user, menu, dan akses role dalam satu tempat.</h1>
+        </div>
+    </section>
+
+    <section class="login-panel">
+        <form method="post" action="/auth/login" class="login-form">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <div>
+                <span class="section-kicker">Sign in</span>
+                <h2>Masuk ke akun Anda</h2>
+            </div>
+
+            @if (Error == "1")
+            {
+                <div class="alert">User name atau password tidak valid.</div>
+            }
+
+            <label>
+                User name
+                <input name="userName" autocomplete="username" required autofocus />
+            </label>
+
+            <label>
+                Password
+                <input name="password" type="@(_showPassword ? "text" : "password")" autocomplete="current-password" required />
+            </label>
+
+            <div class="login-options">
+                <label class="check-row">
+                    <input type="checkbox" name="rememberMe" />
+                    Remember me
+                </label>
+                <button type="button" class="link-button" @onclick="() => _showPassword = !_showPassword">
+                    @(_showPassword ? "Hide password" : "Show password")
+                </button>
+            </div>
+
+            <button type="submit" class="primary-action">Login</button>
+        </form>
+    </section>
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+    private bool _showPassword;
+}

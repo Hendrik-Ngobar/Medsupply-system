@@ -1,0 +1,344 @@
+@page "/users"
+@attribute [Authorize]
+@inject IUserService UserService
+@inject IRoleService RoleService
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject IFileStorageService FileStorageService
+@inject IExcelExportService ExcelExportService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<section class="page-stack">
+    <div class="page-heading">
+        <div>
+            <span class="section-kicker">Security</span>
+            <h2>Users</h2>
+        </div>
+        <span class="record-count">@_grid.TotalCount data</span>
+    </div>
+
+    <GlobalToolbar Mode="_mode"
+                   Permissions="_permissions"
+                   HasSelection="_selectedId is not null"
+                   OnRetrieve="LoadAsync"
+                   OnInsert="Insert"
+                   OnEdit="EditAsync"
+                   OnDelete="DeleteAsync"
+                   OnPrint="PrintAsync"
+                   OnExport="ExportAsync"
+                   OnSave="SaveAsync"
+                   OnCancel="CancelAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="success">@_message</div>
+    }
+
+    @if (!_permissions.CanRetrieve)
+    {
+        <div class="empty-state">Anda tidak punya akses retrieve untuk halaman ini.</div>
+    }
+    else if (_mode == CrudPageMode.List)
+    {
+        <div class="grid-shell">
+            <table class="data-grid" data-resizable-grid="true">
+                <colgroup>
+                    <col style="width: 44px;" data-min-width="44" />
+                    <col style="width: 76px;" data-min-width="66" />
+                    <col style="width: 154px;" data-min-width="110" />
+                    <col style="width: 220px;" data-min-width="150" />
+                    <col style="width: 240px;" data-min-width="160" />
+                    <col style="width: 190px;" data-min-width="130" />
+                    <col style="width: 92px;" data-min-width="76" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Photo</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("UserName")'>User Name @SortMark("UserName")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("FullName")'>Full Name @SortMark("FullName")</button></th>
+                        <th>Email</th>
+                        <th>Roles</th>
+                        <th>Active</th>
+                    </tr>
+                    <tr class="filter-row">
+                        <th></th>
+                        <th></th>
+                        <th><input value="@GetFilter("UserName")" @onchange='e => FilterChangedAsync("UserName", e)' /></th>
+                        <th><input value="@GetFilter("FullName")" @onchange='e => FilterChangedAsync("FullName", e)' /></th>
+                        <th><input value="@GetFilter("Email")" @onchange='e => FilterChangedAsync("Email", e)' /></th>
+                        <th></th>
+                        <th><input value="@GetFilter("IsActive")" placeholder="true/false" @onchange='e => FilterChangedAsync("IsActive", e)' /></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_grid.Items.Count == 0)
+                    {
+                        <tr><td colspan="7" class="empty-cell">Data belum tersedia.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in _grid.Items)
+                        {
+                            <tr class="@RowClass(item.Id)" @onclick="() => Select(item.Id)">
+                                <td><input type="radio" checked="@(_selectedId == item.Id)" /></td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(item.PhotoPath))
+                                    {
+                                        <img class="grid-avatar" src="@item.PhotoPath" alt="@item.FullName" />
+                                    }
+                                </td>
+                                <td>@item.UserName</td>
+                                <td>@item.FullName</td>
+                                <td>@item.Email</td>
+                                <td>@item.RoleNames</td>
+                                <td><input type="checkbox" checked="@item.IsActive" disabled /></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <GridPager PageNumber="_query.PageNumber" PageSize="_query.PageSize" TotalCount="_grid.TotalCount" PageNumberChanged="PageChangedAsync" />
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="edit-form">
+            <div class="form-grid">
+                <label>
+                    User Name
+                    <InputText @bind-Value="_form.UserName" maxlength="80" />
+                </label>
+                <label>
+                    Full Name
+                    <InputText @bind-Value="_form.FullName" maxlength="160" />
+                </label>
+                <label>
+                    Email
+                    <InputText @bind-Value="_form.Email" maxlength="160" />
+                </label>
+                <label>
+                    Password
+                    <InputText @bind-Value="_form.Password" type="password" />
+                    <small>@(_form.Id is null ? "Required for new user." : "Leave blank to keep current password.")</small>
+                </label>
+                <label>
+                    Photo
+                    <InputFile OnChange="PhotoChanged" accept="image/png,image/jpeg,image/webp" />
+                </label>
+                <label class="check-row">
+                    <InputCheckbox @bind-Value="_form.IsActive" />
+                    Is Active
+                </label>
+                <div class="wide">
+                    <span class="field-title">Roles</span>
+                    <div class="permission-grid compact">
+                        @foreach (var role in _roles)
+                        {
+                            <label class="check-row">
+                                <input type="checkbox" checked="@_selectedRoleIds.Contains(role.Id)" @onchange="args => ToggleRole(role.Id, args)" />
+                                @role.RoleName
+                            </label>
+                        }
+                    </div>
+                </div>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private CrudPageMode _mode = CrudPageMode.List;
+    private GridQuery _query = new() { PageSize = 15 };
+    private GridResult<UserDto> _grid = new();
+    private UserUpsertRequest _form = new();
+    private ButtonPermission _permissions = ButtonPermission.None;
+    private IReadOnlyList<RoleDto> _roles = [];
+    private HashSet<Guid> _selectedRoleIds = [];
+    private Guid? _selectedId;
+    private Guid _actorId;
+    private IBrowserFile? _photoFile;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _actorId = authState.User.GetUserId();
+        _permissions = await MenuService.GetPermissionForRouteAsync(_actorId, "/users");
+        _roles = await RoleService.GetAllRolesAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mode == CrudPageMode.List && _permissions.CanRetrieve)
+        {
+            await JS.InvokeVoidAsync("medsupply.enableResizableGrids");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!_permissions.CanRetrieve)
+        {
+            return;
+        }
+
+        _error = null;
+        _query.Filters = _filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value))
+            .Select(filter => new GridFilter { Field = filter.Key, Value = filter.Value })
+            .ToList();
+
+        try
+        {
+            _grid = await UserService.GetUsersAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void Insert()
+    {
+        _form = new UserUpsertRequest { IsActive = true };
+        _selectedRoleIds = [];
+        _photoFile = null;
+        _mode = CrudPageMode.Form;
+        _message = null;
+        _error = null;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_selectedId is null)
+        {
+            return;
+        }
+
+        var item = await UserService.GetByIdAsync(_selectedId.Value);
+        if (item is null)
+        {
+            _error = "Data tidak ditemukan.";
+            return;
+        }
+
+        _form = new UserUpsertRequest
+        {
+            Id = item.Id,
+            UserName = item.UserName,
+            FullName = item.FullName,
+            Email = item.Email,
+            IsActive = item.IsActive
+        };
+        _selectedRoleIds = item.RoleIds.ToHashSet();
+        _photoFile = null;
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            _form.RoleIds = _selectedRoleIds.ToList();
+            var userId = await UserService.SaveAsync(_form, _actorId);
+            if (_photoFile is not null)
+            {
+                await using var stream = _photoFile.OpenReadStream(2 * 1024 * 1024);
+                var path = await FileStorageService.SaveUserPhotoAsync(_photoFile.Name, _photoFile.ContentType, stream);
+                await UserService.UpdatePhotoAsync(userId, path, _actorId);
+            }
+
+            _message = "User berhasil disimpan.";
+            _mode = CrudPageMode.List;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selectedId is null || !await JS.InvokeAsync<bool>("confirm", "Delete selected user?"))
+        {
+            return;
+        }
+
+        await UserService.DeleteAsync(_selectedId.Value);
+        _selectedId = null;
+        _message = "User berhasil dihapus.";
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        var exportQuery = new GridQuery { PageNumber = 1, PageSize = 10000, Filters = _query.Filters, Sorts = _query.Sorts };
+        var rows = await UserService.GetUsersAsync(exportQuery);
+        var bytes = ExcelExportService.Export(rows.Items, "Users", new Dictionary<string, Func<UserDto, object?>>
+        {
+            ["User Name"] = row => row.UserName,
+            ["Full Name"] = row => row.FullName,
+            ["Email"] = row => row.Email,
+            ["Roles"] = row => row.RoleNames,
+            ["Active"] = row => row.IsActive
+        });
+
+        await JS.InvokeVoidAsync("medsupply.downloadFile", "users.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("medsupply.printPage");
+    private async Task CancelAsync() { _mode = CrudPageMode.List; await LoadAsync(); }
+    private void Select(Guid id) => _selectedId = id;
+    private void PhotoChanged(InputFileChangeEventArgs args) => _photoFile = args.File;
+
+    private void ToggleRole(Guid roleId, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            _selectedRoleIds.Add(roleId);
+        }
+        else
+        {
+            _selectedRoleIds.Remove(roleId);
+        }
+    }
+
+    private string RowClass(Guid id) => _selectedId == id ? "selected" : string.Empty;
+    private string GetFilter(string field) => _filters.TryGetValue(field, out var value) ? value : string.Empty;
+
+    private async Task FilterChangedAsync(string field, ChangeEventArgs args)
+    {
+        _filters[field] = args.Value?.ToString() ?? string.Empty;
+        _query.PageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task SortByAsync(string field)
+    {
+        var current = _query.Sorts.FirstOrDefault(sort => sort.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        _query.Sorts = [new SortDefinition { Field = field, Descending = current is not null && !current.Descending }];
+        await LoadAsync();
+    }
+
+    private async Task PageChangedAsync(int pageNumber)
+    {
+        _query.PageNumber = pageNumber;
+        await LoadAsync();
+    }
+
+    private string SortMark(string field)
+    {
+        var sort = _query.Sorts.FirstOrDefault(item => item.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        return sort is null ? string.Empty : sort.Descending ? "DESC" : "ASC";
+    }
+}

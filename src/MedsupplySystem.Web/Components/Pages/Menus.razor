@@ -1,0 +1,316 @@
+@page "/menus"
+@attribute [Authorize]
+@inject MedsupplySystem.Application.Services.IMenuService MenuService
+@inject IExcelExportService ExcelExportService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+
+<section class="page-stack">
+    <div class="page-heading">
+        <div>
+            <span class="section-kicker">Navigation</span>
+            <h2>Menus / Pages</h2>
+        </div>
+        <span class="record-count">@_grid.TotalCount data</span>
+    </div>
+
+    <GlobalToolbar Mode="_mode"
+                   Permissions="_permissions"
+                   HasSelection="_selectedId is not null"
+                   OnRetrieve="LoadAsync"
+                   OnInsert="Insert"
+                   OnEdit="EditAsync"
+                   OnDelete="DeleteAsync"
+                   OnPrint="PrintAsync"
+                   OnExport="ExportAsync"
+                   OnSave="SaveAsync"
+                   OnCancel="CancelAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="success">@_message</div>
+    }
+
+    @if (!_permissions.CanRetrieve)
+    {
+        <div class="empty-state">Anda tidak punya akses retrieve untuk halaman ini.</div>
+    }
+    else if (_mode == CrudPageMode.List)
+    {
+        <div class="grid-shell">
+            <table class="data-grid" data-resizable-grid="true">
+                <colgroup>
+                    <col style="width: 44px;" data-min-width="44" />
+                    <col style="width: 154px;" data-min-width="110" />
+                    <col style="width: 240px;" data-min-width="150" />
+                    <col style="width: 260px;" data-min-width="170" />
+                    <col style="width: 120px;" data-min-width="90" />
+                    <col style="width: 92px;" data-min-width="76" />
+                    <col style="width: 92px;" data-min-width="76" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("MenuCode")'>Code @SortMark("MenuCode")</button></th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("MenuName")'>Menu Name @SortMark("MenuName")</button></th>
+                        <th>Route</th>
+                        <th>Icon</th>
+                        <th><button class="th-button" @onclick='() => SortByAsync("SortOrder")'>Order @SortMark("SortOrder")</button></th>
+                        <th>Active</th>
+                    </tr>
+                    <tr class="filter-row">
+                        <th></th>
+                        <th><input value="@GetFilter("MenuCode")" @onchange='e => FilterChangedAsync("MenuCode", e)' /></th>
+                        <th><input value="@GetFilter("MenuName")" @onchange='e => FilterChangedAsync("MenuName", e)' /></th>
+                        <th><input value="@GetFilter("Route")" @onchange='e => FilterChangedAsync("Route", e)' /></th>
+                        <th></th>
+                        <th></th>
+                        <th><input value="@GetFilter("IsActive")" placeholder="true/false" @onchange='e => FilterChangedAsync("IsActive", e)' /></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_grid.Items.Count == 0)
+                    {
+                        <tr><td colspan="7" class="empty-cell">Data belum tersedia.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in _grid.Items)
+                        {
+                            <tr class="@RowClass(item.Id)" @onclick="() => Select(item.Id)">
+                                <td><input type="radio" checked="@(_selectedId == item.Id)" /></td>
+                                <td>@item.MenuCode</td>
+                                <td>@item.MenuName</td>
+                                <td>@item.Route</td>
+                                <td>@item.Icon</td>
+                                <td>@item.SortOrder</td>
+                                <td><input type="checkbox" checked="@item.IsActive" disabled /></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <GridPager PageNumber="_query.PageNumber" PageSize="_query.PageSize" TotalCount="_grid.TotalCount" PageNumberChanged="PageChangedAsync" />
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="edit-form">
+            <div class="form-grid">
+                <label>
+                    Parent Menu
+                    <select value="@_parentIdText" @onchange="ParentChanged">
+                        <option value="">Root menu</option>
+                        @foreach (var menu in _allMenus.Where(menu => menu.Id != _form.Id))
+                        {
+                            <option value="@menu.Id">@menu.MenuName</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Menu Code
+                    <InputText @bind-Value="_form.MenuCode" maxlength="80" />
+                </label>
+                <label>
+                    Menu Name
+                    <InputText @bind-Value="_form.MenuName" maxlength="160" />
+                </label>
+                <label>
+                    Route
+                    <InputText @bind-Value="_form.Route" maxlength="240" />
+                </label>
+                <label>
+                    Icon
+                    <InputText @bind-Value="_form.Icon" maxlength="80" />
+                </label>
+                <label>
+                    Sort Order
+                    <InputNumber @bind-Value="_form.SortOrder" />
+                </label>
+                <label class="check-row">
+                    <InputCheckbox @bind-Value="_form.IsActive" />
+                    Is Active
+                </label>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private CrudPageMode _mode = CrudPageMode.List;
+    private GridQuery _query = new() { PageSize = 15 };
+    private GridResult<MenuDto> _grid = new();
+    private MenuUpsertRequest _form = new();
+    private ButtonPermission _permissions = ButtonPermission.None;
+    private IReadOnlyList<MenuDto> _allMenus = [];
+    private Guid? _selectedId;
+    private string? _parentIdText;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _permissions = await MenuService.GetPermissionForRouteAsync(authState.User.GetUserId(), "/menus");
+        await LoadLookupsAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mode == CrudPageMode.List && _permissions.CanRetrieve)
+        {
+            await JS.InvokeVoidAsync("medsupply.enableResizableGrids");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!_permissions.CanRetrieve)
+        {
+            return;
+        }
+
+        _error = null;
+        _query.Filters = _filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value))
+            .Select(filter => new GridFilter { Field = filter.Key, Value = filter.Value })
+            .ToList();
+
+        try
+        {
+            _grid = await MenuService.GetMenusAsync(_query);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadLookupsAsync() => _allMenus = await MenuService.GetAllMenusAsync();
+
+    private void Insert()
+    {
+        _form = new MenuUpsertRequest { IsActive = true };
+        _parentIdText = string.Empty;
+        _mode = CrudPageMode.Form;
+        _message = null;
+        _error = null;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_selectedId is null)
+        {
+            return;
+        }
+
+        var item = await MenuService.GetByIdAsync(_selectedId.Value);
+        if (item is null)
+        {
+            _error = "Data tidak ditemukan.";
+            return;
+        }
+
+        _form = new MenuUpsertRequest
+        {
+            Id = item.Id,
+            ParentId = item.ParentId,
+            MenuCode = item.MenuCode,
+            MenuName = item.MenuName,
+            Route = item.Route,
+            Icon = item.Icon,
+            SortOrder = item.SortOrder,
+            IsActive = item.IsActive
+        };
+        _parentIdText = item.ParentId?.ToString() ?? string.Empty;
+        _mode = CrudPageMode.Form;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _form.ParentId = Guid.TryParse(_parentIdText, out var parentId) ? parentId : null;
+        try
+        {
+            await MenuService.SaveAsync(_form);
+            _message = "Menu berhasil disimpan. Refresh halaman untuk memuat ulang sidebar.";
+            _mode = CrudPageMode.List;
+            await LoadLookupsAsync();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selectedId is null || !await JS.InvokeAsync<bool>("confirm", "Delete selected menu?"))
+        {
+            return;
+        }
+
+        await MenuService.DeleteAsync(_selectedId.Value);
+        _selectedId = null;
+        _message = "Menu berhasil dihapus.";
+        await LoadLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        var exportQuery = new GridQuery { PageNumber = 1, PageSize = 10000, Filters = _query.Filters, Sorts = _query.Sorts };
+        var rows = await MenuService.GetMenusAsync(exportQuery);
+        var bytes = ExcelExportService.Export(rows.Items, "Menus", new Dictionary<string, Func<MenuDto, object?>>
+        {
+            ["Code"] = row => row.MenuCode,
+            ["Menu Name"] = row => row.MenuName,
+            ["Route"] = row => row.Route,
+            ["Icon"] = row => row.Icon,
+            ["Order"] = row => row.SortOrder,
+            ["Active"] = row => row.IsActive
+        });
+
+        await JS.InvokeVoidAsync("medsupply.downloadFile", "menus.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("medsupply.printPage");
+    private async Task CancelAsync() { _mode = CrudPageMode.List; await LoadAsync(); }
+    private void ParentChanged(ChangeEventArgs args) => _parentIdText = args.Value?.ToString();
+    private void Select(Guid id) => _selectedId = id;
+    private string RowClass(Guid id) => _selectedId == id ? "selected" : string.Empty;
+    private string GetFilter(string field) => _filters.TryGetValue(field, out var value) ? value : string.Empty;
+
+    private async Task FilterChangedAsync(string field, ChangeEventArgs args)
+    {
+        _filters[field] = args.Value?.ToString() ?? string.Empty;
+        _query.PageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task SortByAsync(string field)
+    {
+        var current = _query.Sorts.FirstOrDefault(sort => sort.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        _query.Sorts = [new SortDefinition { Field = field, Descending = current is not null && !current.Descending }];
+        await LoadAsync();
+    }
+
+    private async Task PageChangedAsync(int pageNumber)
+    {
+        _query.PageNumber = pageNumber;
+        await LoadAsync();
+    }
+
+    private string SortMark(string field)
+    {
+        var sort = _query.Sorts.FirstOrDefault(item => item.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        return sort is null ? string.Empty : sort.Descending ? "DESC" : "ASC";
+    }
+}

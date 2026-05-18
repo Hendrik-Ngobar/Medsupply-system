@@ -1,0 +1,20 @@
+@page "/procurement-types"
+@attribute [Authorize]
+@inject IProcurementTypeService ProcurementTypeService
+
+<SimpleMasterCrud Title="Procurement Type"
+                  Route="/procurement-types"
+                  ExcelFileName="procurement-types.xlsx"
+                  WorksheetName="Procurement Type"
+                  CodeWidthClass="three-quarter"
+                  LoadItems="LoadItemsAsync"
+                  GetItem="GetItemAsync"
+                  SaveItem="SaveItemAsync"
+                  DeleteItem="DeleteItemAsync" />
+
+@code {
+    private async Task<GridResult<SimpleMasterDto>> LoadItemsAsync(GridQuery query) => await ProcurementTypeService.GetItemsAsync(query);
+    private async Task<SimpleMasterDto?> GetItemAsync(Guid id) => await ProcurementTypeService.GetByIdAsync(id);
+    private async Task<Guid> SaveItemAsync(SimpleMasterUpsertRequest request, Guid actorId) => await ProcurementTypeService.SaveAsync(request, actorId);
+    private async Task DeleteItemAsync(Guid id) => await ProcurementTypeService.DeleteAsync(id);
+}
